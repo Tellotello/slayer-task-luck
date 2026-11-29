@@ -48,6 +48,10 @@ public class SlayerTracker
 	private static final int MASTER_TICKS = 100;
 	/** How long after talking to a master the overlay counts as "while skipping". */
 	private static final int CONTEXT_TICKS = 15;
+	/** The stored task coming back this soon after the rewards interface was open is a swap, even if it closed fast. */
+	private static final int REWARDS_TICKS = 2;
+	/** Task Storage state when nothing is stored. */
+	private static final String STORAGE_EMPTY = "0/0/0";
 	private static final Pattern SLOT = Pattern.compile("^Slot \\d+:?$");
 
 	private final Client client;
@@ -71,6 +75,10 @@ public class SlayerTracker
 	private int lastMasterTick = -10_000;
 	private int listReadTick = -1;
 	private int rewardsReadTick = -1;
+	private int rewardsSeenTick = -10_000;
+	/** The task last seen going into storage (0 when unknown), so it's recognised when a swap brings it back. */
+	private int storedTarget;
+	private int storedOriginal;
 	private Boolean currentTaskFiller;
 
 	private volatile boolean skippingContext;
@@ -182,6 +190,10 @@ public class SlayerTracker
 			captureBaseline();
 		}
 
+		if (rewardsOpen())
+		{
+			rewardsSeenTick = now;
+		}
 		if (pendingTick >= 0 && now > pendingTick)
 		{
 			pendingTick = -1;
@@ -298,22 +310,33 @@ public class SlayerTracker
 		final boolean changed = target != baseTarget || original != baseOriginal || count > baseCount;
 		final boolean storageMoved = !stored.equals(baseStored);
 		final boolean inRewards = rewardsOpen();
+		final boolean cameBack = storedTarget > 0 && target == storedTarget && original == storedOriginal
+			&& now - rewardsSeenTick <= REWARDS_TICKS;
 		final String excluded = baseCount > 0 && baseTarget > 0 ? taskName(baseTarget) : null;
 		log.debug("Task change: task {} ({}/{}), was {} ({}/{}); storage {} -> {}; rewards open {}", target, count, original,
 			baseTarget, baseCount, baseOriginal, baseStored, stored, inRewards);
+		final int outTarget = baseTarget;
+		final int outOriginal = baseOriginal;
 		baseTarget = target;
 		baseOriginal = original;
 		baseCount = count;
 		baseStored = stored;
 		if (!changed || target <= 0 || count <= 0)
 		{
+			if (storageMoved && !STORAGE_EMPTY.equals(stored) && outTarget > 0)
+			{
+				rememberStored(outTarget, outOriginal); // stored the task
+			}
 			return; // cancelled, cleared, completed or stored, not a new task
 		}
 		// A master's assignment starts at its full amount, leaves task storage alone and can't happen while the
-		// rewards interface is open. A task that moved through storage, already has kills done, or arrived while that
-		// interface is open (where storing, unstoring and swapping are done) is a stored task coming back, not a roll.
-		if (storageMoved || count < original || inRewards)
+		// rewards interface is open. A task that moved through storage, already has kills done, arrived while that
+		// interface is open (where storing, unstoring and swapping are done), or is the stored task reappearing just
+		// after the interface closed is a stored task coming back, not a roll.
+		if (storageMoved || count < original || inRewards || cameBack)
 		{
+			// An unstore leaves storage empty; a swap puts the outgoing task there.
+			rememberStored(STORAGE_EMPTY.equals(stored) ? 0 : outTarget, STORAGE_EMPTY.equals(stored) ? 0 : outOriginal);
 			currentTaskFiller = fillerOf(target, original);
 			log.debug("Task {} came out of task storage; not logged as a roll", target);
 			return;
@@ -490,6 +513,12 @@ public class SlayerTracker
 		return client.getVarpValue(VarPlayerID.SLAYER_STORED_VARP)
 			+ "/" + client.getVarbitValue(VarbitID.SLAYER_MASTER_STORED)
 			+ "/" + client.getVarbitValue(VarbitID.SLAYER_TARGET_BOSSID_STORED);
+	}
+
+	private void rememberStored(int target, int original)
+	{
+		storedTarget = target;
+		storedOriginal = original;
 	}
 
 	/** Whether the Slayer rewards interface (where Task Storage is used) is open. */

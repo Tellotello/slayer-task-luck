@@ -38,8 +38,10 @@ Everything except `SlayerTracker`, the Swing classes and the plugin class is pur
   `VarPlayerID.SLAYER_STORED_VARP` (with `VarbitID.SLAYER_MASTER_STORED` and `SLAYER_TARGET_BOSSID_STORED`) holds the
   stored task's master slot, not the task: in game it reads 5 while a Kuradal task is stored and 0 when empty, so it
   changes on store and unstore but not on a swap between two tasks from the same master. The tracker keeps it in its
-  baseline as a second signal. A task that arrives with kills already done (`SLAYER_COUNT` below
-  `SLAYER_COUNT_ORIGINAL`) is never a fresh assignment either.
+  baseline as a second signal. It also remembers the task it saw go into storage, so that task coming back within 2
+  ticks of the interface being open counts as a swap even if the interface closed before the change was read back. A
+  task that arrives with kills already done (`SLAYER_COUNT` below `SLAYER_COUNT_ORIGINAL`) is never a fresh
+  assignment either.
   `SlayerTrackerTest` replays these sequences against a mocked client.
 
 ## Odds

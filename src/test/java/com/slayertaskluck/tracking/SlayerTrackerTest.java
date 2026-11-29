@@ -118,6 +118,18 @@ public class SlayerTrackerTest
 		assertEquals(Arrays.asList("Task #52", "Task #46"), logged());
 	}
 
+	/** Same-master swaps don't change the storage varps, so the tracker recognises the stored task coming back. */
+	@Test
+	public void aSwapIsNotARollEvenIfRewardsClosesAtOnce()
+	{
+		assign("Kuradal", 5, NECHRYAEL, 227);
+		store();
+		assign("Kuradal", 5, GARGOYLES, 150);
+		swapClosingRewards();
+		swapClosingRewards(); // and back again
+		assertEquals(Arrays.asList("Task #52", "Task #46"), logged());
+	}
+
 	/** The reported bug: unstore, store again, then right-click Assignment straight away. */
 	@Test
 	public void anAssignmentRightAfterStoringIsLogged()
@@ -212,6 +224,23 @@ public class SlayerTrackerTest
 	private void swap()
 	{
 		rewardsOpen = true;
+		swapVarps();
+		closeRewardsAfterNext();
+	}
+
+	/** A swap where the interface is already closed by the time the change is read back. */
+	private void swapClosingRewards()
+	{
+		rewardsOpen = true;
+		tick++;
+		tracker.onGameTick(new GameTick()); // on the Tasks tab
+		rewardsOpen = false;
+		swapVarps();
+		next();
+	}
+
+	private void swapVarps()
+	{
 		final int target = varps.get(VarPlayerID.SLAYER_TARGET);
 		final int count = varps.get(VarPlayerID.SLAYER_COUNT);
 		final int original = varps.get(VarPlayerID.SLAYER_COUNT_ORIGINAL);
@@ -221,7 +250,6 @@ public class SlayerTrackerTest
 		storedTarget = target;
 		storedCount = count;
 		storedOriginal = original;
-		closeRewardsAfterNext();
 	}
 
 	/** The interface stays open while the change is read back, then the player closes it. */
