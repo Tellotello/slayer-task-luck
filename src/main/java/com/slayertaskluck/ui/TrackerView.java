@@ -5,6 +5,7 @@ import com.slayertaskluck.model.Roll;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.Builder;
 import lombok.Value;
 
@@ -29,6 +30,8 @@ public class TrackerView
 		.history(Collections.emptyList())
 		.wantedOptions(Collections.emptyMap())
 		.notices(Collections.emptyMap())
+		.usedGroups(Collections.emptySet())
+		.nextSteps(Collections.emptyMap())
 		.build();
 
 	State state;
@@ -39,8 +42,12 @@ public class TrackerView
 
 	/** Target masters with data (most recently used first), then every other target master. */
 	List<MasterOption> masters;
-	/** Master shown by default (and by the overlay): the last one rolled at. */
+	/** Master shown by default (and by the overlay): the last one rolled at, else the best one the levels allow. */
 	String defaultGroup;
+	/** Master groups with any data (rolls or a saved task list). */
+	Set<String> usedGroups;
+	/** Per master: the next thing to do before there are luck numbers ("Get a task from Kuradal"), or none. */
+	Map<String, String> nextSteps;
 	/** Stats per master group, plus {@link #ALL} when there are several. */
 	Map<String, GroupStats> stats;
 	/** All rolls, newest first. */

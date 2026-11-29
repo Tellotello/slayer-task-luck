@@ -125,9 +125,16 @@ public class SlayerTaskLuckPanel extends PluginPanel
 		render();
 	}
 
-	/** Shows a new view; keeps the user's master choice when it still exists. */
+	/**
+	 * Shows a new view; keeps the user's master choice unless that master just lost its data (another account, or a
+	 * reset), in which case the view's default is picked again.
+	 */
 	public void update(TrackerView view, double unluckyCut, double luckyCut)
 	{
+		if (selected != null && this.view.getUsedGroups().contains(selected) && !view.getUsedGroups().contains(selected))
+		{
+			selected = null;
+		}
 		this.view = view;
 		this.unluckyCut = unluckyCut;
 		this.luckyCut = luckyCut;
@@ -157,13 +164,9 @@ public class SlayerTaskLuckPanel extends PluginPanel
 			UiStyle.setWrapped(emptyState, view.getState() == TrackerView.State.LOADING
 				? "Loading your data..." : "Log in to see your Slayer luck.", UiStyle.CONTENT_WIDTH);
 		}
-		else if (!hasData || options.isEmpty())
-		{
-			UiStyle.setWrapped(emptyState, "Open the odds list at a Slayer master to start tracking. "
-				+ "Talk to your Slayer master, open Rewards, then the task list. Then pick your wanted tasks here.", UiStyle.CONTENT_WIDTH);
-		}
-		emptyState.setVisible(!ready || !hasData || options.isEmpty());
-		pickerRow.setVisible(ready && hasData && !options.isEmpty());
+		// Once logged in, the selected master's card says what to do next, so there's no separate intro text.
+		emptyState.setVisible(!ready);
+		pickerRow.setVisible(ready && !options.isEmpty());
 
 		final boolean showStats = ready && stats != null;
 		card.getParent().setVisible(showStats);
@@ -271,9 +274,8 @@ public class SlayerTaskLuckPanel extends PluginPanel
 
 		if (!s.hasLuckData())
 		{
-			final String hint = s.getRolls() == 0
-				? (s.isAllMasters() ? "No counted rolls yet." : "Get a task from " + s.getName() + " to start.")
-				: "Pick your wanted tasks to see your luck.";
+			final String step = view.getNextSteps().get(s.getGroup());
+			final String hint = s.isAllMasters() || step == null ? "No counted rolls yet." : step;
 			card.add(spacer(6));
 			card.add(left(UiStyle.text(hint, FontManager.getRunescapeSmallFont(), UiStyle.TEXT, UiStyle.CARD_WIDTH)));
 			addDetours(s);
@@ -553,7 +555,8 @@ public class SlayerTaskLuckPanel extends PluginPanel
 		if (options.isEmpty())
 		{
 			wantedSection.setSummary("");
-			c.add(left(UiStyle.text("Open " + s.getName() + "'s task list first; the tasks you can get appear here.",
+			c.add(left(UiStyle.text("Open the task list at " + s.getName().replace(" / ", " or ")
+				+ " first; the tasks you can get appear here.",
 				FontManager.getRunescapeSmallFont(), UiStyle.TEXT, UiStyle.CONTENT_WIDTH)));
 			c.revalidate();
 			return;

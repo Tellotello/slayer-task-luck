@@ -1,11 +1,14 @@
 package com.slayertaskluck.tracking;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import lombok.Value;
 
 /**
  * Slayer master names and groups. Masters that share a role (Duradel/Kuradal, Turael/Aya, Nieve/Steve) are grouped
@@ -15,41 +18,91 @@ public final class Masters
 {
 	private static final Pattern TAGS = Pattern.compile("<[^>]*>");
 	private static final Map<String, String> GROUP_BY_NAME = new HashMap<>();
-	/** Group key to the name shown for it, easiest master first. */
-	private static final Map<String, String> GROUPS = new LinkedHashMap<>();
+	/** Every master role, easiest first. */
+	private static final List<Group> GROUPS = new ArrayList<>();
 
 	static
 	{
-		group("Turael", "Aya");
-		group("Spria");
-		group("Mazchna", "Achtryn Vis");
-		group("Vannaka");
-		group("Chaeldar");
-		group("Konar", "Konar quo Maten");
-		group("Nieve", "Steve");
-		group("Duradel", "Kuradal");
-		group("Krystilia");
+		group("Turael / Aya", 0, 0, true, "Turael", "Aya");
+		group("Spria", 0, 0, true, "Spria");
+		group("Mazchna / Achtryn Vis", 20, 0, true, "Mazchna", "Achtryn Vis");
+		group("Vannaka", 40, 0, true, "Vannaka");
+		group("Chaeldar", 70, 0, true, "Chaeldar");
+		group("Konar", 75, 0, true, "Konar", "Konar quo Maten");
+		group("Nieve / Steve", 85, 0, true, "Nieve", "Steve");
+		group("Duradel / Kuradal", 100, 50, true, "Duradel", "Kuradal");
+		group("Krystilia", 0, 0, false, "Krystilia");
+	}
+
+	/** A master role. Masters that share it (Duradel and Kuradal) share stats. */
+	@Value
+	public static class Group
+	{
+		/** The first master's lower-case name: "duradel" for Duradel and Kuradal. */
+		String key;
+		/** Shown before the player has used one of them: "Duradel / Kuradal". */
+		String label;
+		/** The first master's name, for the filler settings. */
+		String primary;
+		int combatLevel;
+		int slayerLevel;
+		/** Picked by default for a new account (Krystilia only gives Wilderness tasks). */
+		boolean everyday;
 	}
 
 	private Masters()
 	{
 	}
 
-	/** A group is keyed by its first master's lower-case name ("Duradel" and "Kuradal" are "duradel"). */
-	private static void group(String... names)
+	private static void group(String label, int combat, int slayer, boolean everyday, String... names)
 	{
-		final String group = names[0].toLowerCase(Locale.ROOT);
-		GROUPS.put(group, names[0]);
+		final String key = names[0].toLowerCase(Locale.ROOT);
+		GROUPS.add(new Group(key, label, names[0], combat, slayer, everyday));
 		for (String name : names)
 		{
-			GROUP_BY_NAME.put(name.toLowerCase(Locale.ROOT), group);
+			GROUP_BY_NAME.put(name.toLowerCase(Locale.ROOT), key);
 		}
 	}
 
-	/** Every master group (key to display name), easiest master first. */
-	public static Map<String, String> groups()
+	/** Every master role, easiest first. */
+	public static List<Group> groups()
 	{
-		return Collections.unmodifiableMap(GROUPS);
+		return Collections.unmodifiableList(GROUPS);
+	}
+
+	public static Group group(String key)
+	{
+		for (Group g : GROUPS)
+		{
+			if (g.getKey().equals(key))
+			{
+				return g;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The hardest everyday master a player's levels allow, for an account with no data yet. Levels of 0 mean unknown,
+	 * which picks the hardest.
+	 */
+	public static String defaultFor(int combatLevel, int slayerLevel, Predicate<String> isFillerName)
+	{
+		String pick = null;
+		for (Group g : GROUPS)
+		{
+			if (!g.isEveryday() || isFillerName.test(g.getPrimary()))
+			{
+				continue;
+			}
+			final boolean allowed = combatLevel <= 0
+				|| (combatLevel >= g.getCombatLevel() && slayerLevel >= g.getSlayerLevel());
+			if (pick == null || allowed)
+			{
+				pick = g.getKey(); // the easiest master is the fallback; later (harder) allowed ones replace it
+			}
+		}
+		return pick;
 	}
 
 	/** Strips colour tags and non-breaking spaces from a name the game shows. */

@@ -61,9 +61,9 @@ public final class ViewBuilder
 
 		// Every other target master follows, so any of them can be picked before their first task.
 		final List<String> pickable = new ArrayList<>(groups);
-		for (Map.Entry<String, String> m : Masters.groups().entrySet())
+		for (Masters.Group m : Masters.groups())
 		{
-			if (!pickable.contains(m.getKey()) && !isFillerName.test(m.getValue()))
+			if (!pickable.contains(m.getKey()) && !isFillerName.test(m.getPrimary()))
 			{
 				pickable.add(m.getKey());
 			}
@@ -73,13 +73,18 @@ public final class ViewBuilder
 		final Map<String, GroupStats> stats = new HashMap<>();
 		final Map<String, List<TrackerView.WantedOption>> wanted = new HashMap<>();
 		final Map<String, List<String>> notices = new HashMap<>();
+		final Map<String, String> nextSteps = new HashMap<>();
 		for (String g : pickable)
 		{
-			final String name = d.getMasterNames().getOrDefault(g, Masters.groups().getOrDefault(g, capitalize(g)));
+			// The name the player last saw, else every name the role goes by ("Duradel / Kuradal").
+			final Masters.Group role = Masters.group(g);
+			final String name = d.getMasterNames().getOrDefault(g, role != null ? role.getLabel() : capitalize(g));
 			masters.add(new TrackerView.MasterOption(g, name));
-			stats.put(g, StatsCalculator.compute(d, g, name, unluckyCut, luckyCut, true, fairnessCache));
+			final GroupStats s = StatsCalculator.compute(d, g, name, unluckyCut, luckyCut, true, fairnessCache);
+			stats.put(g, s);
 			wanted.put(g, wantedOptions(d, g, name));
 			notices.put(g, notices(d, g, name, slayerLevel, combatLevel));
+			nextSteps.put(g, nextStep(d, g, name.replace(" / ", " or "), s));
 		}
 		if (groups.size() > 1)
 		{
@@ -94,11 +99,15 @@ public final class ViewBuilder
 			.problem(problem)
 			.notice(notice)
 			.masters(masters)
-			.defaultGroup(groups.isEmpty() ? null : lastTargetRollGroup(history, groups))
+			.defaultGroup(groups.isEmpty()
+				? Masters.defaultFor(combatLevel, slayerLevel, isFillerName)
+				: lastTargetRollGroup(history, groups))
+			.usedGroups(new HashSet<>(groups))
 			.stats(stats)
 			.history(history)
 			.wantedOptions(wanted)
 			.notices(notices)
+			.nextSteps(nextSteps)
 			.fillerName(fillerName)
 			.rollCount(d.getRolls().size())
 			.snapshotCount(d.getSnapshots().size())
@@ -162,13 +171,31 @@ public final class ViewBuilder
 		return options;
 	}
 
+	/** What to do next at a master before there are luck numbers to show, or null once there are. */
+	private static String nextStep(TrackerData d, String group, String spokenName, GroupStats s)
+	{
+		if (s.hasLuckData())
+		{
+			return null;
+		}
+		if (RollScorer.snapshotsNewestFirst(d, group).isEmpty())
+		{
+			return "Talk to " + spokenName + ", open Rewards, then the task list, so the odds can be saved.";
+		}
+		if (d.getWanted().getOrDefault(group, Collections.emptyList()).isEmpty())
+		{
+			return "Tick the tasks you're hunting under Wanted tasks.";
+		}
+		return "Get a task from " + spokenName + " to start.";
+	}
+
+	/** Warnings about the saved odds. The steps to get started are in {@link #nextStep}. */
 	private static List<String> notices(TrackerData d, String group, String name, int slayerLevel, int combatLevel)
 	{
 		final List<String> out = new ArrayList<>();
 		final List<OddsSnapshot> snaps = RollScorer.snapshotsNewestFirst(d, group);
 		if (snaps.isEmpty())
 		{
-			out.add("Open " + name + "'s task list (Rewards, then the task list) so the odds can be saved.");
 			return out;
 		}
 		final OddsSnapshot latest = snaps.get(0);
@@ -198,10 +225,6 @@ public final class ViewBuilder
 		if (!latest.isWeightsExact())
 		{
 			out.add("Couldn't recover exact odds from the list, so the shown percentages are used.");
-		}
-		if (d.getWanted().getOrDefault(group, Collections.emptyList()).isEmpty())
-		{
-			out.add("Pick the tasks you're hunting under Wanted tasks.");
 		}
 		return out;
 	}

@@ -170,11 +170,43 @@ public class ReplayTest
 		{
 			names.add(o.getName());
 		}
-		assertEquals("Kuradal", names.get(0));
-		assertEquals(Arrays.asList("Kuradal", "Mazchna", "Vannaka", "Chaeldar", "Konar", "Nieve", "Krystilia"), names);
+		assertEquals(Arrays.asList("Kuradal", "Mazchna / Achtryn Vis", "Vannaka", "Chaeldar", "Konar", "Nieve / Steve",
+			"Krystilia"), names);
 		assertEquals("duradel", v.getDefaultGroup());
 		assertEquals(0, v.getStats().get("konar").getRolls());
-		assertTrue(v.getNotices().get("konar").get(0).startsWith("Open Konar's task list"));
+		assertTrue(v.getNotices().get("konar").isEmpty());
+		assertEquals("Talk to Konar, open Rewards, then the task list, so the odds can be saved.", v.getNextSteps().get("konar"));
+		assertNull("luck numbers are showing", v.getNextSteps().get("duradel"));
+	}
+
+	@Test
+	public void aNewAccountStartsAtTheBestMasterItsLevelsAllow()
+	{
+		final TrackerView v = ViewBuilder.build(new TrackerData(), TrackerView.State.READY, null, null, 0.1, 0.1,
+			name -> Masters.isFiller(name, 0, true, true, true), 90, 120, null);
+		assertEquals("duradel", v.getDefaultGroup());
+		assertTrue(v.getUsedGroups().isEmpty());
+		assertEquals("Duradel / Kuradal", v.getMasters().get(v.getMasters().size() - 2).getName());
+		assertEquals("Talk to Duradel or Kuradal, open Rewards, then the task list, so the odds can be saved.",
+			v.getNextSteps().get("duradel"));
+
+		final java.util.function.Predicate<String> filler = name -> Masters.isFiller(name, 0, true, true, true);
+		assertEquals("nieve", Masters.defaultFor(110, 40, filler)); // Duradel also needs 50 Slayer
+		assertEquals("konar", Masters.defaultFor(80, 99, filler));
+		assertEquals("mazchna", Masters.defaultFor(30, 5, filler));
+		assertEquals("mazchna", Masters.defaultFor(3, 1, filler)); // nothing allowed yet: the easiest
+		assertEquals("duradel", Masters.defaultFor(0, 0, filler)); // levels unknown
+	}
+
+	@Test
+	public void stepsGoListThenWantedThenTasks()
+	{
+		final TrackerData d = new TrackerData();
+		d.getMasterNames().put("duradel", "Kuradal");
+		d.getSnapshots().add(OddsParsingTest.snapshot(KuradalFixture.NO_TASK, null));
+		assertEquals("Tick the tasks you're hunting under Wanted tasks.", view(d).getNextSteps().get("duradel"));
+		d.getWanted().put("duradel", new ArrayList<>(Arrays.asList("Abyssal Demons")));
+		assertEquals("Get a task from Kuradal to start.", view(d).getNextSteps().get("duradel"));
 	}
 
 	@Test
