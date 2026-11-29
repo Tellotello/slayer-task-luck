@@ -12,10 +12,11 @@ import java.util.function.Supplier;
 import net.runelite.client.ui.overlay.OverlayPanel;
 import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.components.LineComponent;
+import net.runelite.client.ui.overlay.components.TitleComponent;
 
 /**
- * The small on-screen summary for the master you last rolled at. Reads a precomputed view, so it does no math per
- * frame. Hidden until there is data.
+ * The small on-screen summary for the master you last rolled at: a title saying what it is, the dry streak and wanted
+ * tasks against expected. Reads a precomputed view, so it does no math per frame. Hidden until there is data.
  */
 public class SlayerTaskLuckOverlay extends OverlayPanel
 {
@@ -51,25 +52,29 @@ public class SlayerTaskLuckOverlay extends OverlayPanel
 			return null;
 		}
 
-		final Verdict luck = s.getLuckVerdict();
-		panelComponent.getChildren().add(LineComponent.builder()
-			.left(s.getName())
-			.leftColor(Color.WHITE)
-			.right(luck.getTone().word())
-			.rightColor(UiStyle.toneColor(luck.getTone()))
+		// Says what it is without the side panel; colour only marks an unusual result.
+		panelComponent.getChildren().add(TitleComponent.builder()
+			.text("Slayer luck: " + s.getName())
+			.color(Color.WHITE)
 			.build());
 		final Verdict dry = s.getDryVerdict();
 		panelComponent.getChildren().add(LineComponent.builder()
 			.left("Dry streak")
-			.right(s.getDryRolls() + " - " + dry.chip())
-			.rightColor(UiStyle.toneColor(dry.getTone()))
+			.right(dry.isTinted()
+				? s.getDryRolls() + " (" + dry.chip() + ")"
+				: s.getDryRolls() + (s.getDryRolls() == 1 ? " roll" : " rolls"))
+			.rightColor(color(dry))
 			.build());
 		if (config.showWantedLine())
 		{
+			// Wanted tasks received, against what normal luck would have given: the overall verdict.
+			final Verdict luck = s.getLuckVerdict();
+			final double expected = s.getExpected();
 			panelComponent.getChildren().add(LineComponent.builder()
 				.left("Wanted")
-				.right(s.getObserved() + " / " + UiStyle.oneDecimal(s.getExpected()) + " - " + luck.chip())
-				.rightColor(UiStyle.toneColor(luck.getTone()))
+				.right(s.getObserved() + " (expected "
+					+ (expected < 10 ? UiStyle.oneDecimal(expected) : String.valueOf(Math.round(expected))) + ")")
+				.rightColor(color(luck))
 				.build());
 		}
 		if (config.showDetoursLine() && s.getTotalDetours() > 0)
@@ -80,5 +85,10 @@ public class SlayerTaskLuckOverlay extends OverlayPanel
 				.build());
 		}
 		return super.render(graphics);
+	}
+
+	private static Color color(Verdict v)
+	{
+		return v.isTinted() ? UiStyle.toneColor(v.getTone()) : Color.WHITE;
 	}
 }

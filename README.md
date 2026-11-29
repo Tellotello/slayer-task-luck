@@ -27,10 +27,13 @@ Pick any master from the **Master** list at the top of the panel; the ones you'v
 Shown while you're skipping (no task, a filler task, or talking to a master) by default:
 
 ```
-Kuradal                     unlucky
-Dry streak             20 - 1 in 16
-Wanted          3 / 9.1 - 1 in 33
+      Slayer luck: Kuradal
+Dry streak           20 (1 in 16)
+Wanted           3 (expected 9.1)
 ```
+
+The dry streak is how many rolls since your last wanted task; "1 in 16" means a streak this long happens about once
+in 16 tries. Values turn red (unlucky) or green (lucky) only when they're unusual.
 
 ### Side panel
 
