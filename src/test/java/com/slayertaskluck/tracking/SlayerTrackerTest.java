@@ -22,8 +22,10 @@ import net.runelite.api.GameState;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.widgets.Widget;
 import net.runelite.client.util.Filepath;
 import org.junit.After;
 import org.junit.Before;
@@ -33,8 +35,9 @@ import org.junit.rules.TemporaryFolder;
 
 /**
  * Replays Slayer varp changes through {@link SlayerTracker} the way the game sends them, and checks which ones are
- * logged as rolls. Task Storage moves a task in or out of {@code SLAYER_STORED_VARP}; a master's assignment doesn't
- * touch it.
+ * logged as rolls. Task Storage is used in the rewards interface; {@code SLAYER_STORED_VARP} holds the stored task's
+ * master slot (seen in game: 5 while a Kuradal task is stored, 0 when empty), so a swap between two tasks from the same
+ * master doesn't change it.
  */
 public class SlayerTrackerTest
 {
@@ -50,6 +53,7 @@ public class SlayerTrackerTest
 	private final Map<Integer, Integer> varbits = new HashMap<>();
 	private int tick = 1000;
 	private int gap = 3;
+	private boolean rewardsOpen;
 	private ScheduledExecutorService executor;
 	private TrackerStore store;
 	private SlayerTracker tracker;
@@ -62,6 +66,8 @@ public class SlayerTrackerTest
 		when(client.getTickCount()).thenAnswer(i -> tick);
 		when(client.getVarpValue(anyInt())).thenAnswer(i -> varps.getOrDefault(i.<Integer>getArgument(0), 0));
 		when(client.getVarbitValue(anyInt())).thenAnswer(i -> varbits.getOrDefault(i.<Integer>getArgument(0), 0));
+		final Widget rewards = mock(Widget.class);
+		when(client.getWidget(InterfaceID.SlayerRewards.UNIVERSE)).thenAnswer(i -> rewardsOpen ? rewards : null);
 		final SlayerTaskLuckConfig config = mock(SlayerTaskLuckConfig.class);
 		when(config.fillerAya()).thenReturn(true);
 		when(config.fillerTurael()).thenReturn(true);
@@ -182,43 +188,57 @@ public class SlayerTrackerTest
 	/** Rewards > Tasks > Store task: the current task moves into storage. */
 	private void store()
 	{
+		rewardsOpen = true;
 		storedTarget = varps.getOrDefault(VarPlayerID.SLAYER_TARGET, 0);
 		storedCount = varps.getOrDefault(VarPlayerID.SLAYER_COUNT, 0);
 		storedOriginal = varps.getOrDefault(VarPlayerID.SLAYER_COUNT_ORIGINAL, 0);
-		set(VarPlayerID.SLAYER_STORED_VARP, storedTarget << 16 | storedCount);
+		set(VarPlayerID.SLAYER_STORED_VARP, varbits.getOrDefault(VarbitID.SLAYER_MASTER, 0));
 		set(VarPlayerID.SLAYER_COUNT, 0);
-		next();
+		closeRewardsAfterNext();
 	}
 
 	/** Rewards > Tasks > Unstore: the stored task becomes the current task again. */
 	private void unstore()
 	{
+		rewardsOpen = true;
 		set(VarPlayerID.SLAYER_STORED_VARP, 0);
 		set(VarPlayerID.SLAYER_TARGET, storedTarget);
 		set(VarPlayerID.SLAYER_COUNT_ORIGINAL, storedOriginal);
 		set(VarPlayerID.SLAYER_COUNT, storedCount);
-		next();
+		closeRewardsAfterNext();
 	}
 
-	/** Rewards > Tasks > Swap: the current and stored tasks trade places. */
+	/** Rewards > Tasks > Swap: the current and stored tasks trade places. Both are from the same master here. */
 	private void swap()
 	{
+		rewardsOpen = true;
 		final int target = varps.get(VarPlayerID.SLAYER_TARGET);
 		final int count = varps.get(VarPlayerID.SLAYER_COUNT);
 		final int original = varps.get(VarPlayerID.SLAYER_COUNT_ORIGINAL);
-		set(VarPlayerID.SLAYER_STORED_VARP, target << 16 | count);
 		set(VarPlayerID.SLAYER_TARGET, storedTarget);
 		set(VarPlayerID.SLAYER_COUNT_ORIGINAL, storedOriginal);
 		set(VarPlayerID.SLAYER_COUNT, storedCount);
 		storedTarget = target;
 		storedCount = count;
 		storedOriginal = original;
-		next();
+		closeRewardsAfterNext();
 	}
 
+	/** The interface stays open while the change is read back, then the player closes it. */
+	private void closeRewardsAfterNext()
+	{
+		next();
+		rewardsOpen = false;
+	}
+
+	/** Like the game, only a value that actually changes raises an event. */
 	private void set(int varp, int value)
 	{
-		varps.put(varp, value);
+		final Integer before = varps.put(varp, value);
+		if ((before == null ? 0 : before) == value)
+		{
+			return;
+		}
 		final VarbitChanged event = new VarbitChanged();
 		event.setVarpId(varp);
 		event.setVarbitId(-1);

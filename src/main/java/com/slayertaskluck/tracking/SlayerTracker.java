@@ -297,9 +297,10 @@ public class SlayerTracker
 
 		final boolean changed = target != baseTarget || original != baseOriginal || count > baseCount;
 		final boolean storageMoved = !stored.equals(baseStored);
+		final boolean inRewards = rewardsOpen();
 		final String excluded = baseCount > 0 && baseTarget > 0 ? taskName(baseTarget) : null;
-		log.debug("Task change: task {} ({}/{}), was {} ({}/{}); storage {} -> {}", target, count, original,
-			baseTarget, baseCount, baseOriginal, baseStored, stored);
+		log.debug("Task change: task {} ({}/{}), was {} ({}/{}); storage {} -> {}; rewards open {}", target, count, original,
+			baseTarget, baseCount, baseOriginal, baseStored, stored, inRewards);
 		baseTarget = target;
 		baseOriginal = original;
 		baseCount = count;
@@ -308,9 +309,10 @@ public class SlayerTracker
 		{
 			return; // cancelled, cleared, completed or stored, not a new task
 		}
-		// A master's assignment starts at its full amount and leaves task storage alone. A task that moved through
-		// storage (unstore or swap) or already has kills done is a stored task coming back, not a roll.
-		if (storageMoved || count < original)
+		// A master's assignment starts at its full amount, leaves task storage alone and can't happen while the
+		// rewards interface is open. A task that moved through storage, already has kills done, or arrived while that
+		// interface is open (where storing, unstoring and swapping are done) is a stored task coming back, not a roll.
+		if (storageMoved || count < original || inRewards)
 		{
 			currentTaskFiller = fillerOf(target, original);
 			log.debug("Task {} came out of task storage; not logged as a roll", target);
@@ -480,14 +482,21 @@ public class SlayerTracker
 	}
 
 	/**
-	 * What the game holds in Task Storage (Rewards > Tasks). Storing, unstoring and swapping all change it; a master's
-	 * assignment doesn't.
+	 * Task Storage state (Rewards > Tasks). It holds the stored task's master, not the task itself: storing and
+	 * unstoring change it, but swapping two tasks from the same master doesn't.
 	 */
 	private String storedTask()
 	{
 		return client.getVarpValue(VarPlayerID.SLAYER_STORED_VARP)
 			+ "/" + client.getVarbitValue(VarbitID.SLAYER_MASTER_STORED)
 			+ "/" + client.getVarbitValue(VarbitID.SLAYER_TARGET_BOSSID_STORED);
+	}
+
+	/** Whether the Slayer rewards interface (where Task Storage is used) is open. */
+	private boolean rewardsOpen()
+	{
+		final Widget rewards = client.getWidget(InterfaceID.SlayerRewards.UNIVERSE);
+		return rewards != null && !rewards.isHidden();
 	}
 
 	/** Whether a task came from a filler master: from the log when it's there, else from the master slot. */
